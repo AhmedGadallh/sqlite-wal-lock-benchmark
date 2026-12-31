@@ -1,0 +1,148 @@
+=== ENVIRONMENT ===
+2026-12-31T22:05:33+02:00
+Linux 7.3.4
+vCPU: 1
+MemTotal:        2040784 kB
+/dev/root      ext4 528443064 8356948 520069732   2% /
+Python 3.10.12 (main, Dec  2 2026, 15:13:05) [GCC 11.4.0]
+python sqlite3 module 2.6.0 | libsqlite3 3.37.2
+
+=== RUN 1: deferred transactions, busy_timeout=0 (reproduce the error) ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 0, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 0, "synchronous": 1}, "busy_errors": 689, "other_errors": 0, "ok": 911, "wall_s": 0.009, "txn_per_s": 97056.9, "per_writer_busy": [0, 76, 200, 102, 0, 200, 0, 111]}
+
+=== RUN 2: deferred transactions, busy_timeout=5000 ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.037, "txn_per_s": 43714.8, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 3: deferred transaction that READS before it writes, busy_timeout=5000 ===
+{"mode": "deferred_upgrade", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 660, "other_errors": 0, "ok": 940, "wall_s": 0.021, "txn_per_s": 44846.0, "per_writer_busy": [52, 166, 88, 104, 2, 62, 92, 94]}
+
+=== RUN 4: BEGIN IMMEDIATE, busy_timeout=5000 ===
+{"mode": "immediate", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.058, "txn_per_s": 27451.5, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 5: BEGIN IMMEDIATE with read-before-write, busy_timeout=5000 ===
+{"mode": "immediate_upgrade", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.063, "txn_per_s": 25491.4, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 6: single writer connection fed by 8 producer threads ===
+{"mode": "serial", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "ok": 1600, "busy": 0, "other": 0, "wall_s": 0.014, "txn_per_s": 114037.8}
+
+=== RUN 7: 8 separate processes, deferred, busy_timeout=5000 ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.022, "txn_per_s": 73412.3, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 8: 8 separate processes, BEGIN IMMEDIATE, busy_timeout=5000 ===
+{"mode": "immediate", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.028, "txn_per_s": 56494.4, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 9: rollback-journal (DELETE) mode, deferred, busy_timeout=5000 ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "delete", "sync": "NORMAL", "effective": {"journal_mode": "delete", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.23, "txn_per_s": 6966.0, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 10: two-connection probes (P1-P5) ===
+{
+ "journal_mode": "wal",
+ "P1_deferred_upgrade": {
+  "busy_timeout_ms": 5000,
+  "result": {
+   "sql": "INSERT INTO t(v) VALUES('mine')",
+   "ok": false,
+   "error": "database is locked",
+   "at_ms": 0.02
+  }
+ },
+ "P2_immediate_protected": {
+  "peer_timeout_ms": 0,
+  "peer": {
+   "sql": "BEGIN IMMEDIATE",
+   "ok": false,
+   "error": "database is locked",
+   "at_ms": 0.02
+  },
+  "own_insert": {
+   "sql": "INSERT INTO t(v) VALUES('mine')",
+   "ok": true,
+   "at_ms": 0.03
+  },
+  "own_commit": {
+   "sql": "COMMIT",
+   "ok": true,
+   "at_ms": 0.18
+  }
+ },
+ "P3_immediate_waiting_peer": {
+  "peer_ok": true,
+  "total_ms": 200.63
+ },
+ "P4_writer_with_open_reader_wal": {
+  "journal_mode": "wal",
+  "steps": [
+   {
+    "sql": "BEGIN IMMEDIATE",
+    "ok": true,
+    "at_ms": 0.01
+   },
+   {
+    "sql": "INSERT INTO t(v) VALUES('w')",
+    "ok": true,
+    "at_ms": 0.03
+   },
+   {
+    "sql": "COMMIT",
+    "ok": true,
+    "at_ms": 0.17
+   }
+  ]
+ },
+ "P4_writer_with_open_reader_delete": {
+  "journal_mode": "delete",
+  "steps": [
+   {
+    "sql": "BEGIN IMMEDIATE",
+    "ok": true,
+    "at_ms": 0.01
+   },
+   {
+    "sql": "INSERT INTO t(v) VALUES('w')",
+    "ok": true,
+    "at_ms": 0.03
+   },
+   {
+    "sql": "COMMIT",
+    "ok": false,
+    "error": "database is locked",
+    "at_ms": 0.04
+   }
+  ]
+ },
+ "P5_wal_4_readers_2000_writes": {
+  "writer_busy_errors": 0,
+  "write_txn_per_s": 857.1,
+  "reader_rows_per_thread": [
+   1808380,
+   1830043,
+   1787344,
+   1794154
+  ]
+ }
+}
+
+=== RUN 11: commit latency FULL vs NORMAL + fsync calibration ===
+{
+ "FULL": {
+  "effective_pragma": 2,
+  "p50_ms": 0.034,
+  "p95_ms": 0.041,
+  "max_ms": 0.166,
+  "mean_ms": 0.035
+ },
+ "NORMAL": {
+  "effective_pragma": 1,
+  "p50_ms": 0.005,
+  "p95_ms": 0.008,
+  "max_ms": 0.019,
+  "mean_ms": 0.005
+ },
+ "fsync_calibration": {
+  "p50_ms": 0.0269,
+  "p95_ms": 0.0343,
+  "note": "os.fsync on a 4KB write, 200 samples"
+ }
+}
+
+=== END (run 2, probes P3/P4 corrected) ===

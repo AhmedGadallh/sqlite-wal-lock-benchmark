@@ -1,0 +1,21 @@
+=== copy-paste smoke tests, 2026-12-31T23:02:46+02:00, python 3.10.12, libsqlite3 3.37.2
+
+--- block 1: pragma baseline + mark_exported()
+rows exported after call: 3
+journal_mode: wal
+busy_timeout: 5000
+
+--- block 2: single writer loop (harness enqueues 3 items then a None sentinel)
+rows written: 3
+
+--- block 3: verification probe, run verbatim as printed in the article
+database is locked after 0.01 ms
+
+--- block 3 variant: same probe with BEGIN IMMEDIATE on the first line
+  File "/tmp/block3_immediate.py", line 13, in <module>
+    b.execute("BEGIN IMMEDIATE"); b.execute("INSERT INTO t(v) VALUES('x')"); b.execute("COMMIT")
+sqlite3.OperationalError: database is locked
+
+--- block 3 variant: the reader opens with BEGIN IMMEDIATE, peer has timeout 0
+peer refused: database is locked
+protected writer committed in 0.20 ms

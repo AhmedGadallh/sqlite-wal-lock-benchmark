@@ -1,0 +1,127 @@
+=== ENVIRONMENT ===
+2026-12-31T22:05:21+02:00
+Linux 7.3.4
+vCPU: 1
+MemTotal:        2040784 kB
+/dev/root      ext4 528443064 8355372 520071308   2% /
+Python 3.10.12 (main, Dec  2 2026, 15:13:05) [GCC 11.4.0]
+python sqlite3 module 2.6.0 | libsqlite3 3.37.2
+
+=== RUN 1: deferred transactions, busy_timeout=0 (reproduce the error) ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 0, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 0, "synchronous": 1}, "busy_errors": 1205, "other_errors": 0, "ok": 395, "wall_s": 0.007, "txn_per_s": 59631.3, "per_writer_busy": [65, 200, 200, 140, 200, 0, 200, 200]}
+
+=== RUN 2: deferred transactions, busy_timeout=5000 ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.038, "txn_per_s": 41603.7, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 3: deferred transaction that READS before it writes, busy_timeout=5000 ===
+{"mode": "deferred_upgrade", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 882, "other_errors": 0, "ok": 718, "wall_s": 0.017, "txn_per_s": 41224.4, "per_writer_busy": [199, 200, 43, 129, 196, 1, 91, 23]}
+
+=== RUN 4: BEGIN IMMEDIATE, busy_timeout=5000 ===
+{"mode": "immediate", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.059, "txn_per_s": 27067.4, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 5: BEGIN IMMEDIATE with read-before-write, busy_timeout=5000 ===
+{"mode": "immediate_upgrade", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.114, "txn_per_s": 14044.1, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 6: single writer connection fed by 8 producer threads ===
+{"mode": "serial", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "ok": 1600, "busy": 0, "other": 0, "wall_s": 0.014, "txn_per_s": 117649.7}
+
+=== RUN 7: 8 separate processes, deferred, busy_timeout=5000 ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.029, "txn_per_s": 54980.8, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 8: 8 separate processes, BEGIN IMMEDIATE, busy_timeout=5000 ===
+{"mode": "immediate", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "wal", "sync": "NORMAL", "effective": {"journal_mode": "wal", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.026, "txn_per_s": 61433.8, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 9: rollback-journal (DELETE) mode, deferred, busy_timeout=5000 ===
+{"mode": "deferred", "writers": 8, "txns_per_writer": 200, "requested_timeout_ms": 5000, "journal": "delete", "sync": "NORMAL", "effective": {"journal_mode": "delete", "busy_timeout": 5000, "synchronous": 1}, "busy_errors": 0, "other_errors": 0, "ok": 1600, "wall_s": 0.201, "txn_per_s": 7941.6, "per_writer_busy": [0, 0, 0, 0, 0, 0, 0, 0]}
+
+=== RUN 10: two-connection probes (P1-P5) ===
+Exception in thread Thread-1 (peer_later):
+Traceback (most recent call last):
+  File "/usr/lib/python3.10/threading.py", line 1016, in _bootstrap_inner
+    self.run()
+  File "/usr/lib/python3.10/threading.py", line 953, in run
+    self._target(*self._args, **self._kwargs)
+  File "/workspace/vertex-frontier-research/sqlite-wal-database-is-locked/environment/test-scripts/upgrade_vs_immediate.py", line 61, in peer_later
+    b.execute("BEGIN IMMEDIATE"); b.execute("INSERT INTO t(v) VALUES('peer')"); b.execute("COMMIT")
+sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread. The object was created in thread id 139632121901056 and this is thread id 139632112555584.
+{
+ "journal_mode": "wal",
+ "P1_deferred_upgrade": {
+  "busy_timeout_ms": 5000,
+  "result": {
+   "sql": "INSERT INTO t(v) VALUES('mine')",
+   "ok": false,
+   "error": "database is locked",
+   "at_ms": 0.01
+  }
+ },
+ "P2_immediate_protected": {
+  "peer_timeout_ms": 0,
+  "peer": {
+   "sql": "BEGIN IMMEDIATE",
+   "ok": false,
+   "error": "database is locked",
+   "at_ms": 0.02
+  },
+  "own_insert": {
+   "sql": "INSERT INTO t(v) VALUES('mine')",
+   "ok": true,
+   "at_ms": 0.03
+  },
+  "own_commit": {
+   "sql": "COMMIT",
+   "ok": true,
+   "at_ms": 0.18
+  }
+ },
+ "P3_immediate_waiting_peer": {
+  "peer_succeeded": true,
+  "total_ms": 201.96
+ },
+ "P4_reader_blocks_writer_wal": {
+  "journal_mode": "wal",
+  "writer": {
+   "sql": "BEGIN IMMEDIATE",
+   "ok": true,
+   "at_ms": 0.01
+  }
+ },
+ "P4_reader_blocks_writer_delete": {
+  "journal_mode": "delete",
+  "writer": {
+   "sql": "BEGIN IMMEDIATE",
+   "ok": true,
+   "at_ms": 0.0
+  }
+ },
+ "P5_wal_4_readers_2000_writes": {
+  "writer_busy_errors": 0,
+  "write_txn_per_s": 907.7,
+  "reader_rows_per_thread": [
+   1829552,
+   1697186,
+   1657260,
+   1701812
+  ]
+ }
+}
+
+=== RUN 11: commit latency, synchronous FULL vs NORMAL (WAL, 500 commits each) ===
+{
+ "FULL": {
+  "effective_pragma": 2,
+  "p50_ms": 0.033,
+  "p95_ms": 0.039,
+  "max_ms": 0.087,
+  "mean_ms": 0.034
+ },
+ "NORMAL": {
+  "effective_pragma": 1,
+  "p50_ms": 0.005,
+  "p95_ms": 0.007,
+  "max_ms": 0.018,
+  "mean_ms": 0.005
+ }
+}
+
+=== END ===
