@@ -1,3 +1,5 @@
+**Article:** [SQLite "database is locked" in WAL Mode: What Actually Fixes It](https://vertexfrontier.com/sqlite-database-is-locked-wal-mode/)
+The scripts, the copy-paste tests and the raw logs in this repository are what produced the numbers in it.
 # SQLite WAL writer contention benchmark
 
 Scripts and raw logs behind the Vertex Frontier article "SQLite `database is locked` in WAL Mode: What Actually Fixes It" (https://vertexfrontier.com/).
